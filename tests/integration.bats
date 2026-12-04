@@ -211,13 +211,15 @@ teardown() { teardown_flux_test; }
   [[ "$output" == flux* ]]
 }
 
-@test "flux help prints all three sections" {
-  run bash "$REPO_ROOT/flux" help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage"* ]]
-  [[ "$output" == *"Maintenance"* ]]
-  [[ "$output" == *"Help"* ]]
-  [[ "$output" == *"flux doctor"* ]]
+@test "flux help: one page in sections, no screen clearing, also as -h and --help" {
+  local args
+  for args in help -h --help; do
+    run bash "$REPO_ROOT/flux" $args
+    [ "$status" -eq 0 ]
+    [[ "$output" == "flux — "*"Sync"*"Projects"*"Routing rules"*"Setup and checks"*"flux doctor"* ]]
+    [[ "$output" == *"Works with: cbox, cdot"*"Docs: https://github.com/bpeterme/flux" ]]
+    [[ "$output" != *$'\e['* ]]
+  done
 }
 
 @test "flux unknown command exits non-zero" {

@@ -77,7 +77,7 @@ _flux_require_host() {
   _flux_in_container && fail "Run this on the host, not inside a claudebox container: storage access here comes from warden."
   _flux_on_macos && return 0
   command -v secret-tool >/dev/null 2>&1 \
-    || fail "flux keeps credentials in your keyring and needs secret-tool: sudo apt install libsecret-tools (Fedora: libsecret). Then see README → Linux and WSL."
+    || fail "flux keeps credentials in your keyring and needs secret-tool: sudo apt install libsecret-tools (Fedora: libsecret). Then see docs/install.md → Linux and WSL."
   return 0
 }
 
@@ -432,7 +432,7 @@ _flux_secret_set() {
     command -v secret-tool >/dev/null 2>&1 \
       || fail "secret-tool not found: sudo apt install libsecret-tools (Fedora: libsecret)."
     printf '%s' "$2" | secret-tool store --label="$3" service "$1" account "$_acct" 2>/dev/null \
-      || fail "Failed to write '$1' to the keyring — is one running? See README → Linux and WSL."
+      || fail "Failed to write '$1' to the keyring — is one running? See docs/install.md → Linux and WSL."
   fi
 }
 
@@ -845,36 +845,37 @@ _flux_require_git_remote() {
 # ---------------------------------------------------------------------------
 
 _flux_help() {
-  clear 2>/dev/null || true
   cat <<'EOF'
-flux - Git + DVC auto-router for Cloudflare R2
+flux — keeps large files out of git: small ones go to git, large ones to object storage
 
-Usage:
-  flux                         Sync both ways (pull then push)
-  flux "description"           Sync and add a note to the commit
-  flux add                     Opt current project into sync
-  flux list                    List flux projects; shows pins when inside a project
-  flux clone <git-url>         Clone a flux-managed repo and wire up DVC + credentials
-  flux remove [git|dvc]        Remove all flux traces, or only git config, or only DVC
-  flux pull                    Download the latest (git pull + dvc pull)
-  flux dry-run                 Preview routing (staged files, or all tracked if none staged)
-  flux cap [N|--reset]         Show, reset or set per-project size cap to [N] (MB)
-  flux pin [dvc|git|reset]     Pin current directory to dvc or git; reset removes pin
-  flux pin reset --all         Clear all directory pins
+Sync
+  flux                         sync both ways (pull, then push)
+  flux "note"                  sync, with a note on the commit
+  flux pull                    download only (git pull and dvc pull)
+  flux dry-run                 show where each file would go, without syncing
 
-Maintenance:
-  flux config           Configure flux (set up or manage global settings)
-  flux doctor           Run environment diagnostics
-  flux version          Show version
+Projects
+  flux add                     make this project a flux project
+  flux clone <git-url>         clone a flux project, with storage access set up
+  flux list                    all flux projects (inside one: also its pins)
+  flux remove                  remove flux from this project
+  flux remove git | dvc        remove only flux's git settings, or only DVC
 
-Companion tools:
-  cbox help             claudebox — Claude Code container runtime
-  cdot help             claudedot — Config + history sync across machines
+Routing rules
+  flux cap                     the size limit for git (larger files go to storage)
+  flux cap <MB>                set this project's limit
+  flux cap --reset             back to the global limit
+  flux pin dvc | git           this folder always goes to storage, or always to git
+  flux pin reset               remove this folder's pin
+  flux pin reset --all         remove all pins
 
-Help:
-  flux help
-  flux --help
-  flux -h
+Setup and checks
+  flux config                  set up storage, change global settings
+  flux doctor                  check the setup
+  flux version                 show the version
+
+Works with: cbox, cdot
+Docs: https://github.com/bpeterme/flux
 EOF
 }
 
