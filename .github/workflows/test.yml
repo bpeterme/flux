@@ -11,7 +11,44 @@ permissions:
   contents: read
 
 jobs:
+  # A merge of dev into main whose files are exactly those of a dev commit
+  # that already passed this workflow is not tested again: same files, same
+  # result. The jobs below are skipped, the workflow still succeeds, and the
+  # release follows at once. Anything else on main (a direct commit, a merge
+  # that brings more) runs every test.
+  tested:
+    name: Already tested on dev?
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare with the tested dev commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] &&
+             dev=$(git rev-parse -q --verify 'HEAD^2') &&
+             [[ "$(git rev-parse 'HEAD^{tree}')" == "$(git rev-parse 'HEAD^2^{tree}')" ]]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$dev&status=success" --jq .total_count)
+            if [[ "$passed" -gt 0 ]]; then
+              skip=true
+              echo "Same files as dev commit $dev, which passed: tests skipped."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -41,6 +78,8 @@ jobs:
   # Ubuntu job cannot catch regressions there. Keychain and dvc stay mocked
   # (tests/helpers), so the runner's real Keychain is never touched.
   test-macos:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: macos-latest
 
     steps:
