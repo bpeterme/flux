@@ -77,7 +77,7 @@ _flux_require_host() {
   _flux_in_container && fail "Run this on the host, not inside a claudebox container: storage access here comes from warden."
   _flux_on_macos && return 0
   command -v secret-tool >/dev/null 2>&1 \
-    || fail "flux keeps credentials in your keyring and needs secret-tool: sudo apt install libsecret-tools (Fedora: libsecret). Then see README → Linux and WSL."
+    || fail "flux keeps credentials in your keyring and needs secret-tool: sudo apt install libsecret-tools (Fedora: libsecret). Then see docs/install.md → Linux and WSL."
   return 0
 }
 
@@ -432,7 +432,7 @@ _flux_secret_set() {
     command -v secret-tool >/dev/null 2>&1 \
       || fail "secret-tool not found: sudo apt install libsecret-tools (Fedora: libsecret)."
     printf '%s' "$2" | secret-tool store --label="$3" service "$1" account "$_acct" 2>/dev/null \
-      || fail "Failed to write '$1' to the keyring — is one running? See README → Linux and WSL."
+      || fail "Failed to write '$1' to the keyring — is one running? See docs/install.md → Linux and WSL."
   fi
 }
 
