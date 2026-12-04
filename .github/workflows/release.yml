@@ -69,11 +69,25 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+        # The notes: CHANGELOG.md's top section, when the changelog changed
+        # since the previous release; otherwise GitHub's generated notes.
         run: |
-          gh release create "${{ steps.calver.outputs.tag }}" \
-            --title "${{ steps.calver.outputs.tag }}" \
-            --generate-notes \
-            --latest
+          prev=$(git describe --tags --abbrev=0 --match '[0-9][0-9][0-9][0-9].*' HEAD^ 2>/dev/null || true)
+          notes=""
+          if [[ -f CHANGELOG.md ]] && { [[ -z "$prev" ]] || ! git diff --quiet "$prev" HEAD -- CHANGELOG.md; }; then
+            notes=$(awk '/^## /{n++; next} n==1{print} n==2{exit}' CHANGELOG.md)
+          fi
+          if [[ -n "${notes//[[:space:]]/}" ]]; then
+            gh release create "${{ steps.calver.outputs.tag }}" \
+              --title "${{ steps.calver.outputs.tag }}" \
+              --notes "$notes" \
+              --latest
+          else
+            gh release create "${{ steps.calver.outputs.tag }}" \
+              --title "${{ steps.calver.outputs.tag }}" \
+              --generate-notes \
+              --latest
+          fi
 
       - name: Compute tarball SHA256
         if: steps.guard.outputs.skip != 'true'
