@@ -143,7 +143,7 @@ _flux_is_repo_initialized() {
   git rev-parse --git-dir &>/dev/null || return 1
   [[ -d ".dvc" ]] || return 1
   [[ -n "$(git config --get flux.r2-folder 2>/dev/null)" ]] || return 1
-  local _hook; _hook="$(git rev-parse --git-dir)/hooks/pre-commit"
+  local _hook; _hook="$(_flux_git_dir)/hooks/pre-commit"
   [[ -f "$_hook" ]] && grep -q 'dvc-router\|flux' "$_hook" 2>/dev/null || return 1
   grep -q 'r2remote' .dvc/config 2>/dev/null || return 1
 }
@@ -154,23 +154,33 @@ _flux_is_repo_initialized() {
 # Format:   one "key:value" per line
 # ---------------------------------------------------------------------------
 
+# The repo's own .git, as an absolute path, also from a worktree (there
+# --git-dir is .git/worktrees/<name>): hooks and the registry live here.
+_flux_git_dir() { git rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+
+# Whether the current folder is a worktree of a repo, not its main folder.
+_flux_in_worktree() {
+  local d; d=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null) || return 1
+  [[ "$d" != "$(_flux_git_dir)" ]]
+}
+
 _flux_registry_write() {
   local key="$1" value="$2"
-  local reg; reg="$(git rev-parse --git-dir 2>/dev/null)/flux-registry"
-  [[ -z "$reg" ]] && return 0
+  local reg; reg="$(_flux_git_dir)" || return 0
+  reg="${reg}/flux-registry"
   grep -qxF "${key}:${value}" "$reg" 2>/dev/null || echo "${key}:${value}" >> "$reg"
 }
 
 _flux_registry_read() {
   local key="$1"
-  local reg; reg="$(git rev-parse --git-dir 2>/dev/null)/flux-registry"
+  local reg; reg="$(_flux_git_dir)/flux-registry"
   [[ -f "$reg" ]] || return 0
   grep "^${key}:" "$reg" | sed "s/^${key}://" || true
 }
 
 _flux_registry_delete() {
   local key="$1" value="$2"
-  local reg; reg="$(git rev-parse --git-dir 2>/dev/null)/flux-registry"
+  local reg; reg="$(_flux_git_dir)/flux-registry"
   [[ -f "$reg" ]] || return 0
   local tmp; tmp=$(mktemp)
   grep -vxF "${key}:${value}" "$reg" > "$tmp" || true
@@ -1570,7 +1580,7 @@ _flux_add() {
     # Always refresh the pre-commit hook so 'flux add' picks up new hook
     # versions without requiring 'flux remove' (which would wipe directory pins).
     local _HOOKS_DIR _script_dir _HOOK_SOURCE
-    _HOOKS_DIR="$(git rev-parse --git-dir)/hooks"
+    _HOOKS_DIR="$(_flux_git_dir)/hooks"
     _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     _HOOK_SOURCE="${_script_dir}/../share/flux/pre-commit"
     [[ -f "$_HOOK_SOURCE" ]] || _HOOK_SOURCE="${_script_dir}/pre-commit"
@@ -1761,7 +1771,7 @@ _flux_add() {
   fi
 
   local HOOKS_DIR _script_dir HOOK_SOURCE
-  HOOKS_DIR="$(git rev-parse --git-dir)/hooks"
+  HOOKS_DIR="$(_flux_git_dir)/hooks"
   _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   HOOK_SOURCE="${_script_dir}/../share/flux/pre-commit"
   [[ -f "$HOOK_SOURCE" ]] || HOOK_SOURCE="${_script_dir}/pre-commit"
@@ -1878,7 +1888,7 @@ _flux_remove_git() {
   git rev-parse --git-dir &>/dev/null || fail "Not inside a Git repository."
 
   local HOOKS_DIR
-  HOOKS_DIR="$(git rev-parse --git-dir)/hooks"
+  HOOKS_DIR="$(_flux_git_dir)/hooks"
 
   if [[ -f "${HOOKS_DIR}/pre-commit" ]]; then
     if grep -q 'dvc-router\|flux' "${HOOKS_DIR}/pre-commit" 2>/dev/null; then
@@ -2140,6 +2150,9 @@ _flux_maybe_remove_git_repo() {
 
 _flux_remove() {
   local sub="${1:-}"
+  # Hooks, settings and .git are shared with the main folder: removing flux
+  # here would take them from every worktree.
+  _flux_in_worktree && fail "This is a worktree: run flux remove in the project's main folder."
 
   case "$sub" in
     git)   _flux_remove_git ;;
@@ -2241,7 +2254,7 @@ _flux_protect_git() {
 
 _flux_hook_update() {
   local _hooks_dir _installed _script_dir _hook_source
-  _hooks_dir="$(git rev-parse --git-dir 2>/dev/null)/hooks"
+  _hooks_dir="$(_flux_git_dir)/hooks"
   _installed="${_hooks_dir}/pre-commit"
 
   [[ -f "$_installed" ]] || return 0
@@ -3374,7 +3387,7 @@ _flux_doctor() {
   # Per-repo checks (only if inside a git repo)
   if git rev-parse --git-dir &>/dev/null; then
     local hook
-    hook="$(git rev-parse --git-dir)/hooks/pre-commit"
+    hook="$(_flux_git_dir)/hooks/pre-commit"
     if [[ -x "$hook" ]]; then
       ok "Pre-commit hook: installed"
     elif [[ -f "$hook" ]]; then
