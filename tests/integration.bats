@@ -318,6 +318,27 @@ teardown() { teardown_flux_test; }
   [[ "$output" == *"All checks passed"* ]]
 }
 
+@test "flux in a worktree: uses the main folder's hooks and registry; remove refuses" {
+  bash "$REPO_ROOT/flux" add
+  git commit -q --allow-empty -m wt --no-verify
+  # A worktree as Claude Code makes them, relative paths and all.
+  git -c worktree.useRelativePaths=true worktree add -q .claude/worktrees/w 2>/dev/null
+  cd .claude/worktrees/w
+  run bash "$REPO_ROOT/flux" doctor
+  [[ "$output" == *"Pre-commit hook: installed"* ]]
+  run bash -c 'source "$1"; _flux_registry_read hook; _flux_in_worktree && echo IN-WORKTREE' _ "$REPO_ROOT/flux"
+  [[ "$output" == *"pre-commit"*"IN-WORKTREE"* ]]
+  run bash "$REPO_ROOT/flux" remove
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"This is a worktree: run flux remove in the project's main folder."* ]]
+  [ -d "$TEST_REPO/.git/worktrees/w" ]
+  [ -f "$TEST_REPO/.git/hooks/pre-commit" ]
+  # The main folder is no worktree.
+  cd "$TEST_REPO"
+  run bash -c 'source "$1"; _flux_in_worktree || echo MAIN' _ "$REPO_ROOT/flux"
+  [ "$output" = MAIN ]
+}
+
 @test "flux doctor warns when flux.env is absent" {
   rm -f "$HOME/.config/flux/flux.env"
   run bash "$REPO_ROOT/flux" doctor
