@@ -47,15 +47,26 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         id: calver
         run: |
-          DATE=$(date -u +%Y.%m.%d)
-          LATEST=$(git tag --list "${DATE}.*" | sort -t. -k4 -n | tail -1)
-          if [[ -z "$LATEST" ]]; then
-            N=0
-          else
-            N=$(( ${LATEST##*.} + 1 ))
+          # The release's day: the date heading of CHANGELOG.md's top section when the
+          # changelog changed since the last release (known from the first change on),
+          # else today. Never below a released version: Homebrew would call it older.
+          prev=$(git describe --tags --abbrev=0 --match '[0-9][0-9][0-9][0-9].*' HEAD^ 2>/dev/null || true)
+          day=$(date -u +%Y.%m.%d)
+          if [[ -f CHANGELOG.md ]] && { [[ -z "$prev" ]] || ! git diff --quiet "$prev" HEAD -- CHANGELOG.md; }; then
+            heading=$(grep -m1 '^## ' CHANGELOG.md | sed 's/^## //')
+            [[ "$heading" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && day=${heading//-/.}
           fi
-          TAG="${DATE}.${N}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          latest=$(git tag -l '[0-9][0-9][0-9][0-9].*' | sort -V | tail -1)
+          if [[ -n "$latest" && "$(printf '%s\n' "$day.999999" "$latest" | sort -V | tail -1)" == "$latest" ]]; then
+            day=${latest%.*}
+          fi
+          highest=$(git tag -l "${day}.*" | sed "s/^${day}\.//" | sort -n | tail -1)
+          if [[ -z "$highest" ]]; then
+            n=0
+          else
+            n=$((highest + 1))
+          fi
+          echo "tag=${day}.${n}" >> "$GITHUB_OUTPUT"
 
       - name: Create and push tag
         if: steps.guard.outputs.skip != 'true'
